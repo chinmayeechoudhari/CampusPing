@@ -1,83 +1,26 @@
-"""CampusPing Step 1: Local Streamlit app for student profiles, posting, and filtering."""
+"""CampusPing: Streamlit app with Supabase Auth, RLS, PDF/AI extraction, and personal feed."""
 
 import streamlit as st
 
+from db import (
+    create_notice,
+    delete_student_profile,
+    get_done_notice_ids,
+    get_student_profile,
+    get_supabase_client,
+    is_approved_staff,
+    list_published_notices,
+    mark_notice_done,
+    sign_in,
+    sign_up,
+    upsert_student_profile,
+)
 from extractor import extract_notice_with_gemini
 from matching import filter_notices_for_student
 from pdf_reader import extract_text_from_pdf
 from pii_guard import scan_pii
 
-st.set_page_config(page_title="CampusPing (Local Prototype)", layout="wide")
-
-
-def init_state() -> None:
-    """Initialize sample student profiles and sample notices in session state."""
-    if "students" not in st.session_state:
-        st.session_state.students = [
-            {
-                "name": "Aarav (3rd Yr AI&DS)",
-                "year": 3,
-                "branch": "AI&DS",
-                "division": "A",
-                "groups": ["scholarship"],
-            },
-            {
-                "name": "Diya (2nd Yr CSE)",
-                "year": 2,
-                "branch": "CSE",
-                "division": "B",
-                "groups": ["hostel"],
-            },
-        ]
-
-    if "notices" not in st.session_state:
-        st.session_state.notices = [
-            {
-                "title": "Exam Form Submission",
-                "category": "Exam",
-                "action": "Fill the exam form and pay the fee.",
-                "dates": [
-                    {"label": "deadline", "date": "2027-02-05"},
-                    {"label": "late fee", "date": "2027-02-10"},
-                ],
-                "audience": {
-                    "years": [3],
-                    "branches": ["AI&DS"],
-                    "divisions": [],
-                    "groups": [],
-                },
-                "uncertain_audience": False,
-                "evidence": "All 3rd year AI&DS students must submit exam forms by 5 Feb 2027.",
-            },
-            {
-                "title": "Hostel Mess Fee Renewal",
-                "category": "Hostel",
-                "action": "Pay semester mess fee at the hostel office.",
-                "dates": [{"label": "deadline", "date": "2027-01-15"}],
-                "audience": {
-                    "years": [],
-                    "branches": [],
-                    "divisions": [],
-                    "groups": ["hostel"],
-                },
-                "uncertain_audience": False,
-                "evidence": "Hostel residents must clear mess fees before 15 Jan 2027.",
-            },
-            {
-                "title": "Republic Day Flag Hoisting",
-                "category": "Holiday",
-                "action": "",
-                "dates": [{"label": "event start", "date": "2027-01-26"}],
-                "audience": {
-                    "years": [],
-                    "branches": [],
-                    "divisions": [],
-                    "groups": [],
-                },
-                "uncertain_audience": False,
-                "evidence": "All students and staff are invited at 8:00 AM on the main ground.",
-            },
-        ]
+st.set_page_config(page_title="CampusPing", layout="wide")
 
 
 def parse_csv_list(raw: str) -> list[str]:
@@ -85,196 +28,295 @@ def parse_csv_list(raw: str) -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
-init_state()
-st.title("CampusPing — Local Prototype (Step 1)")
+def render_auth_screen() -> None:
+    """Render Login / Sign Up screen using Supabase Auth."""
+    st.title("CampusPing")
+    st.caption("Sign in with your college email to view your personalised notice feed.")
 
-# Sidebar: switch active student profile
-st.sidebar.header("Student Profile")
-student_names = [s["name"] for s in st.session_state.students]
-selected_name = st.sidebar.selectbox("Viewing feed as:", student_names)
-active_student = next(s for s in st.session_state.students if s["name"] == selected_name)
+    tab_login, tab_signup = st.tabs(["Login", "Sign Up"])
+    with tab_login:
+        with st.form("login_form"):
+            email = st.text_input("Email")
+            password = st.text_input("Password", type="password")
+            if st.form_submit_button("Login"):
+                try:
+                    res = sign_in(email.strip(), password)
+                    st.session_state["auth_user_id"] = res.user.id
+                    st.session_state["auth_email"] = res.user.email
+                    st.session_state["access_token"] = res.session.access_token
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Login failed: {exc}")
 
-st.sidebar.write(
-    f"**Year:** {active_student['year']}  \n"
-    f"**Branch:** {active_student['branch']}  \n"
-    f"**Division:** {active_student['division']}  \n"
-    f"**Groups:** {', '.join(active_student['groups']) or 'None'}"
-)
+    with tab_signup:
+        with st.form("signup_form"):
+            email = st.text_input("College Email")
+            password = st.text_input("Password (min 6 chars)", type="password")
+            if st.form_submit_button("Create Account"):
+                try:
+                    sign_up(email.strip(), password)
+                    st.success("Account created! Check your email to confirm (or log in if confirmation is off).")
+                except Exception as exc:
+                    st.error(f"Sign up failed: {exc}")
 
-tab_feed, tab_post = st.tabs(["My Notice Feed", "Post a Notice"])
 
-with tab_feed:
-    st.subheader(f"Notices for {active_student['name']}")
-    try:
-        feed = filter_notices_for_student(active_student, st.session_state.notices)
+if "access_token" not in st.session_state:
+    render_auth_screen()
+    st.stop()
+
+user_id = st.session_state["auth_user_id"]
+token = st.session_state["access_token"]
+
+try:
+    client = get_supabase_client(token)
+    staff_ok = is_approved_staff(client, user_id)
+    profile = get_student_profile(client, user_id)
+except NotImplementedError as exc:
+    st.error(f"Complete the TODO in db.py first: {exc}")
+    st.stop()
+except Exception as exc:
+    st.error(f"Database error: {exc}")
+    if st.button("Logout"):
+        st.session_state.clear()
+        st.rerun()
+    st.stop()
+
+# Sidebar: account & profile
+st.sidebar.header("Account")
+st.sidebar.write(f"**Email:** {st.session_state.get('auth_email', '')}")
+st.sidebar.write(f"**Role:** {'Approved Staff' if staff_ok else 'Student'}")
+if st.sidebar.button("Logout"):
+    st.session_state.clear()
+    st.rerun()
+
+st.title("CampusPing")
+
+tabs = ["My Notice Feed", "My Profile"]
+if staff_ok:
+    tabs.append("Post a Notice (Staff)")
+tab_objects = st.tabs(tabs)
+
+# ---------------- Tab 1: My Notice Feed ----------------
+with tab_objects[0]:
+    if not profile:
+        st.info("Please complete **My Profile** first so we know which notices apply to you.")
+    else:
+        st.subheader(f"Notices for {profile['name']}")
+        notices = list_published_notices(client)
+        done_ids = get_done_notice_ids(client, user_id)
+        feed = filter_notices_for_student(profile, notices)
+
         if not feed:
-            st.info("No notices match this student profile yet.")
+            st.info("No notices match your profile yet.")
+
         for notice, reason in feed:
+            is_done = notice["id"] in done_ids
             with st.container(border=True):
-                st.markdown(f"### {notice['title']}  `{notice['category']}`")
+                title_suffix = " (Done)" if is_done else ""
+                st.markdown(f"### {notice['title']}{title_suffix}  `{notice['category']}`")
                 st.caption(f"Why you received this: {reason}")
-                if notice["action"]:
+                if notice.get("action"):
                     st.write(f"**Action:** {notice['action']}")
-                if notice["dates"]:
+                if notice.get("dates"):
                     date_text = " | ".join(
                         f"**{d['label']}**: {d['date']}" for d in notice["dates"]
                     )
                     st.write(date_text)
-                if notice["evidence"]:
+                if notice.get("evidence"):
                     st.info(f"Evidence: \"{notice['evidence']}\"")
-    except NotImplementedError as exc:
-        st.warning(f"Complete the TODO in matching.py first: {exc}")
 
-with tab_post:
-    st.subheader("Post a New Notice")
+                btn_label = "Mark as Not Done" if is_done else "Mark as Done"
+                if st.button(btn_label, key=f"done_{notice['id']}"):
+                    mark_notice_done(client, user_id, notice["id"], done=not is_done)
+                    st.rerun()
 
-    with st.expander("Step 2 & 3: Upload PDF or Paste Circular for Gemini AI", expanded=True):
-        uploaded_pdf = st.file_uploader("Upload a circular PDF (optional)", type=["pdf"])
-        if uploaded_pdf is not None:
-            pdf_sig = f"{uploaded_pdf.name}:{uploaded_pdf.size}"
-            if st.session_state.get("last_pdf_sig") != pdf_sig:
-                try:
+# ---------------- Tab 2: My Profile ----------------
+with tab_objects[1]:
+    st.subheader("Student Profile")
+    with st.form("profile_form"):
+        name = st.text_input("Full Name", value=profile["name"] if profile else "")
+        year = st.selectbox(
+            "Year",
+            [1, 2, 3, 4],
+            index=([1, 2, 3, 4].index(profile["year"]) if profile and profile["year"] in [1, 2, 3, 4] else 2),
+        )
+        branch = st.text_input("Branch", value=profile["branch"] if profile else "AI&DS")
+        division = st.text_input("Division", value=profile["division"] if profile else "A")
+        groups_raw = st.text_input(
+            "Groups (comma-separated, e.g. scholarship, hostel)",
+            value=", ".join(profile.get("groups", [])) if profile else "",
+        )
+        consent = st.checkbox(
+            "I am 18+ and consent to storing my profile for notice matching.",
+            value=bool(profile.get("consent_given")) if profile else False,
+        )
+        if st.form_submit_button("Save Profile"):
+            if not name.strip() or not branch.strip():
+                st.error("Name and Branch are required.")
+            elif not consent:
+                st.error("Please confirm consent before saving your profile.")
+            else:
+                upsert_student_profile(
+                    client,
+                    {
+                        "id": user_id,
+                        "name": name.strip(),
+                        "year": year,
+                        "branch": branch.strip(),
+                        "division": division.strip(),
+                        "groups": parse_csv_list(groups_raw),
+                        "consent_given": True,
+                    },
+                )
+                st.success("Profile saved!")
+                st.rerun()
+
+    if profile:
+        st.divider()
+        if st.button("Delete My Profile Data", type="secondary"):
+            delete_student_profile(client, user_id)
+            st.success("Profile deleted.")
+            st.rerun()
+
+# ---------------- Tab 3: Post a Notice (Approved Staff Only) ----------------
+if staff_ok:
+    with tab_objects[2]:
+        st.subheader("Post a New Notice")
+        with st.expander("Upload PDF or Paste Circular for Gemini AI", expanded=True):
+            uploaded_pdf = st.file_uploader("Upload a circular PDF (optional)", type=["pdf"])
+            if uploaded_pdf is not None:
+                pdf_sig = f"{uploaded_pdf.name}:{uploaded_pdf.size}"
+                if st.session_state.get("last_pdf_sig") != pdf_sig:
                     pdf_text, is_scanned = extract_text_from_pdf(uploaded_pdf.getvalue())
                     st.session_state["last_pdf_sig"] = pdf_sig
                     st.session_state["raw_circular_text"] = pdf_text
                     st.session_state["pdf_scanned_warning"] = is_scanned
-                except NotImplementedError as exc:
-                    st.info(f"PDF scanned check pending TODO in pdf_reader.py: {exc}")
-                except Exception as exc:
-                    st.error(f"Could not read PDF: {exc}")
 
-        if st.session_state.get("pdf_scanned_warning"):
-            st.warning(
-                "This looks like a scanned/image PDF (very little selectable text). "
-                "Please enter the notice details manually below in the pilot."
+            if st.session_state.get("pdf_scanned_warning"):
+                st.warning(
+                    "This looks like a scanned/image PDF (very little selectable text). "
+                    "Please enter the notice details manually below in the pilot."
+                )
+
+            raw_circular = st.text_area(
+                "Paste public circular text here (or auto-filled from PDF)",
+                key="raw_circular_text",
+                height=140,
             )
-
-        raw_circular = st.text_area(
-            "Paste public circular text here (or auto-filled from PDF)",
-            key="raw_circular_text",
-            height=140,
-            placeholder="All 3rd year AI&DS Div A students must submit exam forms by 2027-02-05...",
-        )
-        if raw_circular.strip():
-            try:
+            if raw_circular.strip():
                 pii_hits = scan_pii(raw_circular)
                 if pii_hits["phones"] or pii_hits["rolls"]:
                     st.warning(
                         f"PII detected! Phones: {pii_hits['phones']} | "
-                        f"Roll/PRN numbers: {pii_hits['rolls']}. "
-                        "Remove personal info before sending to Gemini."
+                        f"Roll/PRN numbers: {pii_hits['rolls']}. Remove personal info first."
                     )
-            except NotImplementedError as exc:
-                st.info(f"Phone check pending TODO in pii_guard.py: {exc}")
 
-        no_names_confirmed = st.checkbox(
-            "I confirm this circular contains NO student names, marks, or private phone numbers."
-        )
-        if st.button("Extract Draft with Gemini"):
-            if not raw_circular.strip():
-                st.error("Please paste circular text first.")
-            elif not no_names_confirmed:
-                st.error("Please confirm there are no student names before calling Gemini.")
-            else:
-                with st.spinner("Extracting structured fields with Gemini..."):
-                    try:
-                        extracted = extract_notice_with_gemini(raw_circular)
-                        st.session_state.draft = extracted.model_dump()
-                        st.success("Draft extracted! Review and confirm the fields below.")
-                    except Exception as exc:
-                        st.error(f"Extraction failed: {exc}")
-
-    draft = st.session_state.get("draft", {})
-    if draft.get("uncertain_audience"):
-        st.warning("AI marked the target audience as UNCERTAIN. Please verify before publishing.")
-
-    categories = [
-        "Exam", "Holiday", "Fee", "Scholarship", "Placement",
-        "Event", "Library", "Hostel", "Timetable", "Other",
-    ]
-    default_cat = draft.get("category", "Exam")
-    cat_index = categories.index(default_cat) if default_cat in categories else 0
-    draft_dates = draft.get("dates", [])
-    draft_aud = draft.get("audience", {})
-
-    with st.form("post_notice_form", clear_on_submit=True):
-        title = st.text_input("Title", value=draft.get("title", ""), placeholder="e.g., Scholarship Renewal")
-        category = st.selectbox("Category", categories, index=cat_index)
-        action = st.text_input("Action (leave empty for a holiday)", value=draft.get("action", ""))
-        col1, col2 = st.columns(2)
-        with col1:
-            date_1 = st.text_input(
-                "Primary Date (YYYY-MM-DD)",
-                value=draft_dates[0]["date"] if len(draft_dates) > 0 else "",
-                placeholder="2027-02-05",
+            no_names_confirmed = st.checkbox(
+                "I confirm this circular contains NO student names, marks, or private phone numbers."
             )
-            label_1 = st.text_input(
-                "Primary Date Label",
-                value=draft_dates[0]["label"] if len(draft_dates) > 0 else "deadline",
-            )
-        with col2:
-            date_2 = st.text_input(
-                "Second Date (optional, YYYY-MM-DD)",
-                value=draft_dates[1]["date"] if len(draft_dates) > 1 else "",
-            )
-            label_2 = st.text_input(
-                "Second Date Label (optional)",
-                value=draft_dates[1]["label"] if len(draft_dates) > 1 else "late fee",
-            )
+            if st.button("Extract Draft with Gemini"):
+                if not raw_circular.strip():
+                    st.error("Please paste circular text first.")
+                elif not no_names_confirmed:
+                    st.error("Please confirm there are no student names before calling Gemini.")
+                else:
+                    with st.spinner("Extracting structured fields with Gemini..."):
+                        try:
+                            extracted = extract_notice_with_gemini(raw_circular)
+                            st.session_state.draft = extracted.model_dump()
+                            st.success("Draft extracted! Review and confirm below.")
+                        except Exception as exc:
+                            st.error(f"Extraction failed: {exc}")
 
-        years = st.multiselect(
-            "Target Years (empty = all)",
-            [1, 2, 3, 4],
-            default=[y for y in draft_aud.get("years", []) if y in [1, 2, 3, 4]],
-        )
-        branches_raw = st.text_input(
-            "Target Branches (comma-separated, empty = all)",
-            value=", ".join(draft_aud.get("branches", [])),
-            placeholder="AI&DS, CSE",
-        )
-        divisions_raw = st.text_input(
-            "Target Divisions (comma-separated, empty = all)",
-            value=", ".join(draft_aud.get("divisions", [])),
-            placeholder="A, B",
-        )
-        groups_raw = st.text_input(
-            "Target Groups (comma-separated, empty = all)",
-            value=", ".join(draft_aud.get("groups", [])),
-            placeholder="scholarship, hostel",
-        )
-        uncertain = st.checkbox(
-            "Audience uncertain (show to everyone & flag for staff)",
-            value=bool(draft.get("uncertain_audience", False)),
-        )
-        evidence = st.text_area("Evidence line from the circular", value=draft.get("evidence", ""))
+        draft = st.session_state.get("draft", {})
+        if draft.get("uncertain_audience"):
+            st.warning("AI marked the target audience as UNCERTAIN. Please verify before publishing.")
 
-        submitted = st.form_submit_button("Publish Notice")
-        if submitted:
-            if not title.strip():
-                st.error("Please enter a notice title.")
-            else:
-                dates = []
-                if date_1.strip():
-                    dates.append({"label": label_1.strip() or "date", "date": date_1.strip()})
-                if date_2.strip():
-                    dates.append({"label": label_2.strip() or "date", "date": date_2.strip()})
+        categories = [
+            "Exam", "Holiday", "Fee", "Scholarship", "Placement",
+            "Event", "Library", "Hostel", "Timetable", "Other",
+        ]
+        default_cat = draft.get("category", "Exam")
+        cat_index = categories.index(default_cat) if default_cat in categories else 0
+        draft_dates = draft.get("dates", [])
+        draft_aud = draft.get("audience", {})
 
-                st.session_state.notices.insert(
-                    0,
-                    {
-                        "title": title.strip(),
-                        "category": category,
-                        "action": action.strip(),
-                        "dates": dates,
-                        "audience": {
-                            "years": years,
-                            "branches": parse_csv_list(branches_raw),
-                            "divisions": parse_csv_list(divisions_raw),
-                            "groups": parse_csv_list(groups_raw),
-                        },
-                        "uncertain_audience": uncertain,
-                        "evidence": evidence.strip(),
-                    },
+        with st.form("post_notice_form", clear_on_submit=True):
+            title = st.text_input("Title", value=draft.get("title", ""))
+            category = st.selectbox("Category", categories, index=cat_index)
+            action = st.text_input("Action (leave empty for a holiday)", value=draft.get("action", ""))
+            col1, col2 = st.columns(2)
+            with col1:
+                date_1 = st.text_input(
+                    "Primary Date (YYYY-MM-DD)",
+                    value=draft_dates[0]["date"] if len(draft_dates) > 0 else "",
                 )
-                st.session_state.pop("draft", None)
-                st.success(f"Published '{title.strip()}'!")
+                label_1 = st.text_input(
+                    "Primary Date Label",
+                    value=draft_dates[0]["label"] if len(draft_dates) > 0 else "deadline",
+                )
+            with col2:
+                date_2 = st.text_input(
+                    "Second Date (optional, YYYY-MM-DD)",
+                    value=draft_dates[1]["date"] if len(draft_dates) > 1 else "",
+                )
+                label_2 = st.text_input(
+                    "Second Date Label (optional)",
+                    value=draft_dates[1]["label"] if len(draft_dates) > 1 else "late fee",
+                )
+
+            years = st.multiselect(
+                "Target Years (empty = all)",
+                [1, 2, 3, 4],
+                default=[y for y in draft_aud.get("years", []) if y in [1, 2, 3, 4]],
+            )
+            branches_raw = st.text_input(
+                "Target Branches (comma-separated, empty = all)",
+                value=", ".join(draft_aud.get("branches", [])),
+            )
+            divisions_raw = st.text_input(
+                "Target Divisions (comma-separated, empty = all)",
+                value=", ".join(draft_aud.get("divisions", [])),
+            )
+            groups_raw = st.text_input(
+                "Target Groups (comma-separated, empty = all)",
+                value=", ".join(draft_aud.get("groups", [])),
+            )
+            uncertain = st.checkbox(
+                "Audience uncertain (show to everyone & flag for staff)",
+                value=bool(draft.get("uncertain_audience", False)),
+            )
+            evidence = st.text_area("Evidence line from the circular", value=draft.get("evidence", ""))
+
+            if st.form_submit_button("Publish Notice"):
+                if not title.strip():
+                    st.error("Please enter a notice title.")
+                else:
+                    dates = []
+                    if date_1.strip():
+                        dates.append({"label": label_1.strip() or "date", "date": date_1.strip()})
+                    if date_2.strip():
+                        dates.append({"label": label_2.strip() or "date", "date": date_2.strip()})
+
+                    create_notice(
+                        client,
+                        {
+                            "title": title.strip(),
+                            "category": category,
+                            "action": action.strip(),
+                            "dates": dates,
+                            "audience": {
+                                "years": years,
+                                "branches": parse_csv_list(branches_raw),
+                                "divisions": parse_csv_list(divisions_raw),
+                                "groups": parse_csv_list(groups_raw),
+                            },
+                            "uncertain_audience": uncertain,
+                            "evidence": evidence.strip(),
+                            "status": "published",
+                            "posted_by": user_id,
+                        },
+                    )
+                    st.session_state.pop("draft", None)
+                    st.success(f"Published '{title.strip()}'!")
+                    st.rerun()

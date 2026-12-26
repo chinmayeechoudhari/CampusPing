@@ -59,4 +59,15 @@
   - Track `wrongly_hidden` separately from exact audience match because hiding a required notice is far worse than showing it to extra students.
 - **Errors Fixed:** Implemented `is_wrongly_hidden()` in `evaluate.py`; all 18 `pytest` unit tests pass.
 
+## Step 5: Supabase Database, Login, and Row Level Security (2026-12-26)
+- **Built:**
+  - Added `supabase` to `requirements.txt` and installed in `.venv`.
+  - Created `supabase_schema.sql` with `students`, `staff`, `notices`, and `student_notice` tables + RLS policies.
+  - Created `db.py` for Supabase Auth, student profile CRUD, notice CRUD, and `mark_notice_done`.
+  - Created `tests/test_db.py` with a mock Supabase client for offline testing.
+  - Updated `app.py` with login/signup, persistent student profile + account deletion, and approved-staff gating for publishing.
+- **Decisions:**
+  - Enforced access control in Postgres via RLS (`auth.uid() = id` for students; `staff.approved = true` for publishing) rather than trusting client-side checks alone.
+- **Errors Fixed:** Implemented `is_approved_staff()` in `db.py`; all 20 `pytest` unit tests pass and Supabase client connects using `.env`.
+
 
