@@ -24,3 +24,19 @@
   - Separated `matching.py` from `app.py` so matching logic is unit-testable now and reusable in FastAPI (Step 6).
 - **Errors Fixed:** Fixed indentation in `matches_single_value()` in `matching.py`; all 6 `pytest` unit tests pass.
 
+## Step 2: Gemini AI Extraction, PII Guard, and Staff Confirmation (2026-12-26)
+- **Built:**
+  - Added `google-genai`, `python-dotenv`, and `pydantic` to `requirements.txt`.
+  - Created `pii_guard.py` to scan circular text locally for phone numbers and roll/PRN numbers before any API call.
+  - Created `extractor.py` with Pydantic models (`NoticeExtraction`, `NoticeDate`, `NoticeAudience`) and `extract_notice_with_gemini()` reading `GEMINI_API_KEY` and `GEMINI_MODEL` from `.env`.
+  - Created `tests/test_extractor.py` for offline PII and schema validation tests.
+  - Updated `app.py` with an AI extraction + PII check + staff confirmation draft workflow.
+- **Decisions:**
+  - Used Gemini structured output (`response_schema=NoticeExtraction`) + Pydantic ISO-date validation so invalid dates/categories are caught immediately.
+  - Kept AI output as a draft that staff must review and confirm before publishing.
+- **Errors Fixed:**
+  - Fixed `KeyError: 'label, date'` in `EXTRACTION_PROMPT.format()` by escaping `{{label, date}}`.
+  - `gemini-2.5-flash` returned `404 NOT_FOUND` for new users; updated default `GEMINI_MODEL` to `gemini-3.5-flash-lite` (proving why keeping model names in `.env` matters!).
+  - `find_phone_numbers()` implemented and all 11 `pytest` unit tests pass.
+
+

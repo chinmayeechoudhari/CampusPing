@@ -2,7 +2,9 @@
 
 import streamlit as st
 
+from extractor import extract_notice_with_gemini
 from matching import filter_notices_for_student
+from pii_guard import scan_pii
 
 st.set_page_config(page_title="CampusPing (Local Prototype)", layout="wide")
 
@@ -124,27 +126,105 @@ with tab_feed:
 
 with tab_post:
     st.subheader("Post a New Notice")
-    with st.form("post_notice_form", clear_on_submit=True):
-        title = st.text_input("Title", placeholder="e.g., Scholarship Renewal")
-        category = st.selectbox(
-            "Category",
-            ["Exam", "Holiday", "Fee", "Scholarship", "Placement", "Event", "Library", "Hostel", "Timetable", "Other"],
+
+    with st.expander("Step 2: Extract Draft from Circular with Gemini AI", expanded=True):
+        raw_circular = st.text_area(
+            "Paste public circular text here",
+            height=140,
+            placeholder="All 3rd year AI&DS Div A students must submit exam forms by 2027-02-05...",
         )
-        action = st.text_input("Action (leave empty for a holiday)")
+        if raw_circular.strip():
+            try:
+                pii_hits = scan_pii(raw_circular)
+                if pii_hits["phones"] or pii_hits["rolls"]:
+                    st.warning(
+                        f"PII detected! Phones: {pii_hits['phones']} | "
+                        f"Roll/PRN numbers: {pii_hits['rolls']}. "
+                        "Remove personal info before sending to Gemini."
+                    )
+            except NotImplementedError as exc:
+                st.info(f"Phone check pending TODO in pii_guard.py: {exc}")
+
+        no_names_confirmed = st.checkbox(
+            "I confirm this circular contains NO student names, marks, or private phone numbers."
+        )
+        if st.button("Extract Draft with Gemini"):
+            if not raw_circular.strip():
+                st.error("Please paste circular text first.")
+            elif not no_names_confirmed:
+                st.error("Please confirm there are no student names before calling Gemini.")
+            else:
+                with st.spinner("Extracting structured fields with Gemini..."):
+                    try:
+                        extracted = extract_notice_with_gemini(raw_circular)
+                        st.session_state.draft = extracted.model_dump()
+                        st.success("Draft extracted! Review and confirm the fields below.")
+                    except Exception as exc:
+                        st.error(f"Extraction failed: {exc}")
+
+    draft = st.session_state.get("draft", {})
+    if draft.get("uncertain_audience"):
+        st.warning("AI marked the target audience as UNCERTAIN. Please verify before publishing.")
+
+    categories = [
+        "Exam", "Holiday", "Fee", "Scholarship", "Placement",
+        "Event", "Library", "Hostel", "Timetable", "Other",
+    ]
+    default_cat = draft.get("category", "Exam")
+    cat_index = categories.index(default_cat) if default_cat in categories else 0
+    draft_dates = draft.get("dates", [])
+    draft_aud = draft.get("audience", {})
+
+    with st.form("post_notice_form", clear_on_submit=True):
+        title = st.text_input("Title", value=draft.get("title", ""), placeholder="e.g., Scholarship Renewal")
+        category = st.selectbox("Category", categories, index=cat_index)
+        action = st.text_input("Action (leave empty for a holiday)", value=draft.get("action", ""))
         col1, col2 = st.columns(2)
         with col1:
-            date_1 = st.text_input("Primary Date (YYYY-MM-DD)", placeholder="2027-02-05")
-            label_1 = st.text_input("Primary Date Label", value="deadline")
+            date_1 = st.text_input(
+                "Primary Date (YYYY-MM-DD)",
+                value=draft_dates[0]["date"] if len(draft_dates) > 0 else "",
+                placeholder="2027-02-05",
+            )
+            label_1 = st.text_input(
+                "Primary Date Label",
+                value=draft_dates[0]["label"] if len(draft_dates) > 0 else "deadline",
+            )
         with col2:
-            date_2 = st.text_input("Second Date (optional, YYYY-MM-DD)")
-            label_2 = st.text_input("Second Date Label (optional)", value="late fee")
+            date_2 = st.text_input(
+                "Second Date (optional, YYYY-MM-DD)",
+                value=draft_dates[1]["date"] if len(draft_dates) > 1 else "",
+            )
+            label_2 = st.text_input(
+                "Second Date Label (optional)",
+                value=draft_dates[1]["label"] if len(draft_dates) > 1 else "late fee",
+            )
 
-        years = st.multiselect("Target Years (empty = all)", [1, 2, 3, 4])
-        branches_raw = st.text_input("Target Branches (comma-separated, empty = all)", placeholder="AI&DS, CSE")
-        divisions_raw = st.text_input("Target Divisions (comma-separated, empty = all)", placeholder="A, B")
-        groups_raw = st.text_input("Target Groups (comma-separated, empty = all)", placeholder="scholarship, hostel")
-        uncertain = st.checkbox("Audience uncertain (show to everyone & flag for staff)")
-        evidence = st.text_area("Evidence line from the circular")
+        years = st.multiselect(
+            "Target Years (empty = all)",
+            [1, 2, 3, 4],
+            default=[y for y in draft_aud.get("years", []) if y in [1, 2, 3, 4]],
+        )
+        branches_raw = st.text_input(
+            "Target Branches (comma-separated, empty = all)",
+            value=", ".join(draft_aud.get("branches", [])),
+            placeholder="AI&DS, CSE",
+        )
+        divisions_raw = st.text_input(
+            "Target Divisions (comma-separated, empty = all)",
+            value=", ".join(draft_aud.get("divisions", [])),
+            placeholder="A, B",
+        )
+        groups_raw = st.text_input(
+            "Target Groups (comma-separated, empty = all)",
+            value=", ".join(draft_aud.get("groups", [])),
+            placeholder="scholarship, hostel",
+        )
+        uncertain = st.checkbox(
+            "Audience uncertain (show to everyone & flag for staff)",
+            value=bool(draft.get("uncertain_audience", False)),
+        )
+        evidence = st.text_area("Evidence line from the circular", value=draft.get("evidence", ""))
 
         submitted = st.form_submit_button("Publish Notice")
         if submitted:
@@ -174,4 +254,5 @@ with tab_post:
                         "evidence": evidence.strip(),
                     },
                 )
+                st.session_state.pop("draft", None)
                 st.success(f"Published '{title.strip()}'!")
