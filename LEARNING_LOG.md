@@ -39,4 +39,14 @@
   - `gemini-2.5-flash` returned `404 NOT_FOUND` for new users; updated default `GEMINI_MODEL` to `gemini-3.5-flash-lite` (proving why keeping model names in `.env` matters!).
   - `find_phone_numbers()` implemented and all 11 `pytest` unit tests pass.
 
+## Step 3: Local PDF Text Extraction (2026-12-26)
+- **Built:**
+  - Added `pdfplumber` to `requirements.txt` and installed in `.venv`.
+  - Created `pdf_reader.py` to extract text from PDFs locally and flag scanned/image-only PDFs.
+  - Created `tests/test_pdf_reader.py` with an in-memory PDF test fixture.
+  - Updated `app.py` with a PDF uploader that feeds extracted text into the PII guard + Gemini flow.
+- **Decisions:**
+  - Scanned PDFs with `< 20` characters of selectable text show a warning for manual entry in the pilot (OCR deferred to V2).
+- **Errors Fixed:** Implemented `is_likely_scanned()` in `pdf_reader.py`; all 14 `pytest` unit tests pass.
+
 

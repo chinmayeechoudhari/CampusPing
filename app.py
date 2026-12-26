@@ -4,6 +4,7 @@ import streamlit as st
 
 from extractor import extract_notice_with_gemini
 from matching import filter_notices_for_student
+from pdf_reader import extract_text_from_pdf
 from pii_guard import scan_pii
 
 st.set_page_config(page_title="CampusPing (Local Prototype)", layout="wide")
@@ -127,9 +128,30 @@ with tab_feed:
 with tab_post:
     st.subheader("Post a New Notice")
 
-    with st.expander("Step 2: Extract Draft from Circular with Gemini AI", expanded=True):
+    with st.expander("Step 2 & 3: Upload PDF or Paste Circular for Gemini AI", expanded=True):
+        uploaded_pdf = st.file_uploader("Upload a circular PDF (optional)", type=["pdf"])
+        if uploaded_pdf is not None:
+            pdf_sig = f"{uploaded_pdf.name}:{uploaded_pdf.size}"
+            if st.session_state.get("last_pdf_sig") != pdf_sig:
+                try:
+                    pdf_text, is_scanned = extract_text_from_pdf(uploaded_pdf.getvalue())
+                    st.session_state["last_pdf_sig"] = pdf_sig
+                    st.session_state["raw_circular_text"] = pdf_text
+                    st.session_state["pdf_scanned_warning"] = is_scanned
+                except NotImplementedError as exc:
+                    st.info(f"PDF scanned check pending TODO in pdf_reader.py: {exc}")
+                except Exception as exc:
+                    st.error(f"Could not read PDF: {exc}")
+
+        if st.session_state.get("pdf_scanned_warning"):
+            st.warning(
+                "This looks like a scanned/image PDF (very little selectable text). "
+                "Please enter the notice details manually below in the pilot."
+            )
+
         raw_circular = st.text_area(
-            "Paste public circular text here",
+            "Paste public circular text here (or auto-filled from PDF)",
+            key="raw_circular_text",
             height=140,
             placeholder="All 3rd year AI&DS Div A students must submit exam forms by 2027-02-05...",
         )

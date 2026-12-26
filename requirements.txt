@@ -3,3 +3,4 @@ pytest
 google-genai
 python-dotenv
 pydantic
+pdfplumber
