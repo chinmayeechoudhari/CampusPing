@@ -1,0 +1,48 @@
+[
+  {
+    "id": "sample-1",
+    "text": "All 3rd year AI&DS Div A students must submit exam forms by 2027-02-05. Late fee applies until 2027-02-10.",
+    "expected": {
+      "dates": [
+        {"label": "deadline", "date": "2027-02-05"},
+        {"label": "late fee", "date": "2027-02-10"}
+      ],
+      "audience": {
+        "years": [3],
+        "branches": ["AI&DS"],
+        "divisions": ["A"],
+        "groups": []
+      }
+    }
+  },
+  {
+    "id": "sample-2",
+    "text": "Hostel residents are informed that the mess fee renewal deadline is 2027-01-15.",
+    "expected": {
+      "dates": [
+        {"label": "deadline", "date": "2027-01-15"}
+      ],
+      "audience": {
+        "years": [],
+        "branches": [],
+        "divisions": [],
+        "groups": ["hostel"]
+      }
+    }
+  },
+  {
+    "id": "sample-3",
+    "text": "The college will remain closed on 2027-01-26 on account of Republic Day.",
+    "expected": {
+      "dates": [
+        {"label": "event start", "date": "2027-01-26"}
+      ],
+      "audience": {
+        "years": [],
+        "branches": [],
+        "divisions": [],
+        "groups": []
+      }
+    }
+  }
+]

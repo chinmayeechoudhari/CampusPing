@@ -49,4 +49,14 @@
   - Scanned PDFs with `< 20` characters of selectable text show a warning for manual entry in the pilot (OCR deferred to V2).
 - **Errors Fixed:** Implemented `is_likely_scanned()` in `pdf_reader.py`; all 14 `pytest` unit tests pass.
 
+## Step 4: Extraction Evaluation Harness (2026-12-26)
+- **Built:**
+  - Created `data/dev_notices.json` (3 starter labelled notices) and `data/test_notices.json` (empty held-out test set).
+  - Created `evaluate.py` to compute date accuracy, audience accuracy, and `wrongly_hidden` count, with PII-checked live Gemini evaluation and rate-limit delay.
+  - Created `tests/test_evaluate.py` for offline scoring unit tests.
+- **Decisions:**
+  - Keep `data/test_notices.json` untouched until Step 8 final evaluation.
+  - Track `wrongly_hidden` separately from exact audience match because hiding a required notice is far worse than showing it to extra students.
+- **Errors Fixed:** Implemented `is_wrongly_hidden()` in `evaluate.py`; all 18 `pytest` unit tests pass.
+
 
