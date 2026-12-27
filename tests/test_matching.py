@@ -1,6 +1,11 @@
 """Unit tests for CampusPing notice matching logic."""
 
-from matching import filter_notices_for_student, matches_notice, matches_single_value
+from matching import (
+    filter_notices_for_student,
+    matches_notice,
+    matches_search_query,
+    matches_single_value,
+)
 
 
 def test_matches_single_value_empty_means_all():
@@ -66,3 +71,20 @@ def test_group_match_and_feed_filter():
     feed = filter_notices_for_student(student, notices)
     assert len(feed) == 1
     assert feed[0][0]["title"] == "Hostel Mess Fee"
+
+
+def test_case_insensitive_branch_and_division():
+    assert matches_single_value("ai&ds", ["AI&DS"]) is True
+    assert matches_single_value("a", ["A", "B"]) is True
+
+
+def test_matches_search_query():
+    notice = {
+        "title": "Exam Form Submission",
+        "action": "Pay fee online",
+        "evidence": "All 3rd year AI&DS students must submit.",
+    }
+    assert matches_search_query(notice, "") is True
+    assert matches_search_query(notice, "exam") is True
+    assert matches_search_query(notice, "online") is True
+    assert matches_search_query(notice, "hostel") is False

@@ -4,9 +4,24 @@ from typing import Any
 
 
 def matches_single_value(student_value: Any, allowed_values: list[Any]) -> bool:
+    """Return True if student_value fits allowed_values (case-insensitive for strings)."""
     if not allowed_values:
         return True
-    return student_value in allowed_values 
+    norm_student = str(student_value).strip().lower()
+    norm_allowed = {str(v).strip().lower() for v in allowed_values}
+    return norm_student in norm_allowed
+
+
+def matches_search_query(notice: dict[str, Any], query: str) -> bool:
+    """Return True if `query` matches the notice's title, action, or evidence."""
+    if not query.strip():
+        return True
+    q = query.strip().lower()
+    return (
+        q in (notice.get("title") or "").lower()
+        or q in (notice.get("action") or "").lower()
+        or q in (notice.get("evidence") or "").lower()
+    ) 
 
 
 def matches_groups(student_groups: list[str], allowed_groups: list[str]) -> bool:

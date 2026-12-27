@@ -90,4 +90,12 @@
   - Used `ZoneInfo("Asia/Kolkata")` so GitHub Actions (UTC) computes Indian calendar days accurately.
 - **Errors Fixed:** Implemented `days_until_ist()` in `reminders.py`; all 28 `pytest` unit tests pass. Fixed `SUPABASE_URL` `/rest/v1/` suffix (`PGRST125`) and added explicit `GRANT` statements in `supabase_schema.sql` for `service_role` and `authenticated` (`42501`).
 
+## Quality Polish: Prompt, Case-Insensitive Matching, and Academic UI (2026-12-27)
+- **Built:**
+  - Added `.streamlit/config.toml` with an academic olive-green & warm parchment theme matching `assets/banner.svg`.
+  - Updated `EXTRACTION_PROMPT` in `extractor.py` to map `FY/SY/TY/BTech` -> `[1, 2, 3, 4]` and avoid putting `"students"`/`"staff"` into `groups`.
+  - Made `matches_single_value()` case-insensitive in `matching.py` and added `matches_search_query()`.
+  - Updated `app.py` with fade-in notice cards, category badges, aligned Search / Category / Hide Done controls.
+- **Errors Fixed:** Implemented `matches_search_query()` in `matching.py`; all 30 `pytest` unit tests pass.
+
 

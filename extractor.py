@@ -77,7 +77,10 @@ EXTRACTION_PROMPT = """You extract structured fields from college notices.
 Rules:
 1. Extract all upcoming dates as a list of {{label, date}} in YYYY-MM-DD format.
 2. For audience, extract years (integers 1-4), branches, divisions, and special groups (e.g. scholarship, hostel).
-3. If a field applies to everyone OR you are unsure, return [] for that field.
+   - Map Indian college year abbreviations: FY/FE -> 1, SY/SE -> 2, TY/TE -> 3, BE/BTech -> 4.
+   - Example: "SY/TY/BTech" -> years [2, 3, 4].
+3. If a field applies to everyone ("all students", "all branches", "faculty and staff") OR you are unsure, return [] for that field.
+   - Never put generic words like "students", "faculty", or "staff" into `groups`.
 4. Set uncertain_audience to true if the target audience is ambiguous or unclear so staff can check it.
 5. Copy the exact sentence from the notice that states the date and audience into `evidence`.
 

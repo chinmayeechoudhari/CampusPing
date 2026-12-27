@@ -19,12 +19,42 @@ from db import (
     upsert_student_profile,
 )
 from extractor import extract_notice_with_gemini
-from matching import filter_notices_for_student
+from matching import filter_notices_for_student, matches_search_query
 from pdf_reader import extract_text_from_pdf
 from pii_guard import scan_pii
 from reminders import find_chat_id_for_link_code
 
-st.set_page_config(page_title="CampusPing", layout="wide")
+st.set_page_config(page_title="CampusPing", page_icon="🔔", layout="wide")
+
+st.markdown(
+    """
+    <style>
+    @keyframes fadeInUp {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .block-container { padding-top: 1.8rem; max-width: 1080px; }
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        animation: fadeInUp 0.35s ease-out;
+        border-radius: 10px;
+        border-left: 4px solid #35402c;
+        background-color: #ffffff;
+    }
+    .cp-badge {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        background-color: #eceae0;
+        color: #35402c;
+        margin-left: 8px;
+        vertical-align: middle;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 def parse_csv_list(raw: str) -> list[str]:
@@ -110,14 +140,48 @@ with tab_objects[0]:
         done_ids = get_done_notice_ids(client, user_id)
         feed = filter_notices_for_student(profile, notices)
 
-        if not feed:
-            st.info("No notices match your profile yet.")
+        c1, c2, c3 = st.columns([2.2, 1.3, 1])
+        with c1:
+            search_query = st.text_input("Search notices", placeholder="Search title, action, or evidence...")
+        with c2:
+            cat_filter = st.selectbox(
+                "Category",
+                ["All", "Exam", "Holiday", "Fee", "Scholarship", "Placement", "Event", "Library", "Hostel", "Timetable", "Other"],
+            )
+        with c3:
+            st.write("")
+            hide_done = st.checkbox("Hide Done", value=False)
 
+        filtered_feed = []
+        search_pending = False
         for notice, reason in feed:
+            is_done = notice["id"] in done_ids
+            if hide_done and is_done:
+                continue
+            if cat_filter != "All" and notice.get("category") != cat_filter:
+                continue
+            try:
+                if not matches_search_query(notice, search_query):
+                    continue
+            except NotImplementedError:
+                search_pending = True
+            filtered_feed.append((notice, reason))
+
+        if search_pending and search_query.strip():
+            st.info("Complete the `matches_search_query()` TODO in `matching.py` to enable search.")
+
+        if not filtered_feed:
+            st.info("No notices match your current filters.")
+
+        for notice, reason in filtered_feed:
             is_done = notice["id"] in done_ids
             with st.container(border=True):
                 title_suffix = " (Done)" if is_done else ""
-                st.markdown(f"### {notice['title']}{title_suffix}  `{notice['category']}`")
+                st.markdown(
+                    f"### {notice['title']}{title_suffix}"
+                    f"<span class='cp-badge'>{notice['category']}</span>",
+                    unsafe_allow_html=True,
+                )
                 st.caption(f"Why you received this: {reason}")
                 if notice.get("action"):
                     st.write(f"**Action:** {notice['action']}")
