@@ -1,13 +1,13 @@
 """Gemini API structured extraction and Pydantic validation for CampusPing."""
 
 from datetime import date
-import os
 from typing import Literal
 
-from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field, field_validator
+
+from config import get_setting
 
 ALLOWED_CATEGORIES = Literal[
     "Exam",
@@ -97,13 +97,12 @@ def parse_extracted_json(raw_json: str) -> NoticeExtraction:
 
 
 def extract_notice_with_gemini(notice_text: str) -> NoticeExtraction:
-    """Call Gemini API using .env settings and return a validated NoticeExtraction."""
-    load_dotenv()
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+    """Call Gemini API using settings and return a validated NoticeExtraction."""
+    api_key = get_setting("GEMINI_API_KEY")
+    model_name = get_setting("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     if not api_key or api_key == "your_gemini_api_key_here":
-        raise ValueError("Missing GEMINI_API_KEY in .env file.")
+        raise ValueError("Missing GEMINI_API_KEY in settings.")
 
     client = genai.Client(api_key=api_key)
     response = client.models.generate_content(

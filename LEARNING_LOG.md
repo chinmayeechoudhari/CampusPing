@@ -98,4 +98,14 @@
   - Updated `app.py` with fade-in notice cards, category badges, aligned Search / Category / Hide Done controls.
 - **Errors Fixed:** Implemented `matches_search_query()` in `matching.py`; all 30 `pytest` unit tests pass.
 
+## Step 8: Cloud Deployment Config & Final README (2026-12-27)
+- **Built:**
+  - Created `config.py` (`get_setting`, `missing_required_settings`) supporting both local `.env` and Streamlit Community Cloud `st.secrets`.
+  - Created `tests/test_config.py` for offline settings validation.
+  - Updated `db.py`, `extractor.py`, and `app.py` to use `get_setting()`.
+  - Updated `README.md` with Streamlit Community Cloud deployment steps and evaluation section.
+- **Decisions:**
+  - Unified `.env` and `st.secrets` behind `config.py` so the same codebase runs locally and on Streamlit Cloud with zero code changes.
+- **Errors Fixed:** None.
+
 

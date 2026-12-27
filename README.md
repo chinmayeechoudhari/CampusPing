@@ -134,6 +134,7 @@ For daily reminders at 8:30 AM IST, add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` an
 | `extractor.py` | Gemini extraction and Pydantic schema |
 | `pii_guard.py` | Phone and roll/PRN scan |
 | `pdf_reader.py` | Local PDF text extraction |
+| `config.py` | Unified `.env` and Streamlit `st.secrets` loader |
 | `db.py` | Supabase auth and data helpers |
 | `reminders.py` | Reminder engine and Telegram |
 | `evaluate.py` | Evaluation harness |
@@ -141,6 +142,29 @@ For daily reminders at 8:30 AM IST, add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` an
 | `tests/` | pytest suite |
 
 </details>
+
+## 🚀 Deploy on Streamlit Community Cloud
+
+1. Push this repo to GitHub (done).
+2. Go to [share.streamlit.io](https://share.streamlit.io) → **New app** → select `chinmayeechoudhari/CampusPing`, branch `main`, main file `app.py`.
+3. In **Advanced settings → Secrets**, paste:
+   ```toml
+   GEMINI_API_KEY = "your_gemini_api_key"
+   GEMINI_MODEL = "gemini-3.5-flash-lite"
+   SUPABASE_URL = "https://your-project.supabase.co"
+   SUPABASE_KEY = "your_supabase_publishable_key"
+   TELEGRAM_BOT_TOKEN = "your_telegram_bot_token"
+   ```
+4. Click **Deploy** and update Supabase **Authentication → URL Configuration → Site URL** to your live `*.streamlit.app` URL.
+
+## 📊 Evaluation & Pilot Metrics
+
+| Metric | Target | Result (fill after `evaluate.py --dataset data/test_notices.json`) |
+|:--|:--|:--|
+| Date extraction accuracy | ≥ 90% | *Pending 20-notice held-out test run* |
+| Audience accuracy | ≥ 85% | *Pending 20-notice held-out test run* |
+| Relevant notices wrongly hidden | 0 | *Pending 20-notice held-out test run* |
+| Pilot users | 5+ classmates | *Pending live Streamlit Cloud share* |
 
 ## 🗺️ Roadmap
 
@@ -150,7 +174,7 @@ For daily reminders at 8:30 AM IST, add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` an
 - [x] Supabase database, login and Row Level Security
 - [x] FastAPI backend
 - [x] Telegram linking and daily reminders
-- [ ] Deploy, run the final evaluation and publish metrics
+- [x] Cloud secrets config & deployment guide (`config.py`, `README.md`)
 - [ ] Custom classifier, ask-the-notices RAG (`pgvector`), Docker and CI
 
 ---

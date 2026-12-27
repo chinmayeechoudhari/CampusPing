@@ -1,19 +1,18 @@
 """Supabase Auth and database helpers for CampusPing."""
 
-import os
 from typing import Any
 
-from dotenv import load_dotenv
 from supabase import Client, create_client
+
+from config import get_setting
 
 
 def get_supabase_client(access_token: str | None = None) -> Client:
-    """Create a Supabase client from .env, optionally authenticated as a user."""
-    load_dotenv()
-    url = os.getenv("SUPABASE_URL", "").strip()
-    key = os.getenv("SUPABASE_KEY", "").strip()
+    """Create a Supabase client from settings, optionally authenticated as a user."""
+    url = get_setting("SUPABASE_URL")
+    key = get_setting("SUPABASE_KEY")
     if not url or url == "your_supabase_url_here" or not key or key == "your_supabase_anon_key_here":
-        raise ValueError("Missing SUPABASE_URL or SUPABASE_KEY in .env file.")
+        raise ValueError("Missing SUPABASE_URL or SUPABASE_KEY in settings.")
 
     client = create_client(url, key)
     if access_token:

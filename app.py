@@ -1,9 +1,10 @@
 """CampusPing: Streamlit app with Supabase Auth, RLS, PDF/AI extraction, and personal feed."""
 
-import os
 import secrets
 
 import streamlit as st
+
+from config import get_setting
 
 from db import (
     create_notice,
@@ -254,7 +255,7 @@ with tab_objects[1]:
             if code:
                 st.info(f"Send `/start {code}` to the CampusPing Telegram bot, then click **Verify Link**.")
                 if st.button("Verify Telegram Link"):
-                    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+                    bot_token = get_setting("TELEGRAM_BOT_TOKEN")
                     if not bot_token or bot_token == "your_telegram_bot_token_here":
                         st.error("Missing TELEGRAM_BOT_TOKEN in .env.")
                     else:
