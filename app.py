@@ -1,5 +1,8 @@
 """CampusPing: Streamlit app with Supabase Auth, RLS, PDF/AI extraction, and personal feed."""
 
+import os
+import secrets
+
 import streamlit as st
 
 from db import (
@@ -19,6 +22,7 @@ from extractor import extract_notice_with_gemini
 from matching import filter_notices_for_student
 from pdf_reader import extract_text_from_pdf
 from pii_guard import scan_pii
+from reminders import find_chat_id_for_link_code
 
 st.set_page_config(page_title="CampusPing", layout="wide")
 
@@ -172,6 +176,35 @@ with tab_objects[1]:
                 st.rerun()
 
     if profile:
+        st.divider()
+        st.subheader("Telegram Reminders")
+        if profile.get("telegram_chat_id"):
+            st.success("Telegram is linked! You will receive reminders 4, 3, 1, and 0 days before deadlines.")
+        else:
+            code = profile.get("telegram_link_code")
+            if not code and st.button("Generate Telegram Link Code"):
+                code = secrets.token_hex(3).upper()
+                upsert_student_profile(client, {**profile, "telegram_link_code": code})
+                st.rerun()
+
+            if code:
+                st.info(f"Send `/start {code}` to the CampusPing Telegram bot, then click **Verify Link**.")
+                if st.button("Verify Telegram Link"):
+                    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+                    if not bot_token or bot_token == "your_telegram_bot_token_here":
+                        st.error("Missing TELEGRAM_BOT_TOKEN in .env.")
+                    else:
+                        chat_id = find_chat_id_for_link_code(bot_token, code)
+                        if chat_id:
+                            upsert_student_profile(
+                                client,
+                                {**profile, "telegram_chat_id": chat_id, "telegram_link_code": None},
+                            )
+                            st.success("Telegram linked!")
+                            st.rerun()
+                        else:
+                            st.warning("No matching `/start` message found yet. Send it to the bot and try again.")
+
         st.divider()
         if st.button("Delete My Profile Data", type="secondary"):
             delete_student_profile(client, user_id)

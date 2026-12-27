@@ -79,4 +79,15 @@
   - Reused `matching.py`, `pii_guard.py`, `extractor.py`, and `db.py` directly inside FastAPI instead of duplicating logic.
 - **Errors Fixed:** Implemented `extract_bearer_token()` in `api.py`; all 25 `pytest` unit tests pass.
 
+## Step 7: Telegram Notifications & Scheduled Reminder Job (2026-12-27)
+- **Built:**
+  - Created `reminders.py` with `Asia/Kolkata` date math, `4/3/1/0`-day triggers, `done` filtering, `reminders_sent` deduplication, and Telegram Bot API helpers.
+  - Created `tests/test_reminders.py` for offline reminder & deduplication tests.
+  - Created `.github/workflows/daily_reminders.yml` to run `reminders.py` daily at 08:30 AM IST.
+  - Updated `app.py` with one-time `/start <code>` Telegram linking in **My Profile**.
+- **Decisions:**
+  - Used `student_notice.reminders_sent` as an idempotency log so re-running the job never sends duplicate reminders.
+  - Used `ZoneInfo("Asia/Kolkata")` so GitHub Actions (UTC) computes Indian calendar days accurately.
+- **Errors Fixed:** Implemented `days_until_ist()` in `reminders.py`; all 28 `pytest` unit tests pass.
+
 
