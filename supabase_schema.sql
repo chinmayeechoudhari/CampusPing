@@ -98,3 +98,12 @@ create policy "notices_staff_all" on public.notices
 create policy "student_notice_own" on public.student_notice
     for all using (auth.uid() = student_id)
     with check (auth.uid() = student_id);
+
+-- =========================================================
+-- Role privileges for Supabase API roles (RLS still applies to authenticated)
+-- =========================================================
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to service_role;
+grant select, insert, update, delete on public.students, public.student_notice to authenticated;
+grant select, insert, update on public.notices to authenticated;
+grant select on public.staff to authenticated;

@@ -88,6 +88,6 @@
 - **Decisions:**
   - Used `student_notice.reminders_sent` as an idempotency log so re-running the job never sends duplicate reminders.
   - Used `ZoneInfo("Asia/Kolkata")` so GitHub Actions (UTC) computes Indian calendar days accurately.
-- **Errors Fixed:** Implemented `days_until_ist()` in `reminders.py`; all 28 `pytest` unit tests pass.
+- **Errors Fixed:** Implemented `days_until_ist()` in `reminders.py`; all 28 `pytest` unit tests pass. Fixed `SUPABASE_URL` `/rest/v1/` suffix (`PGRST125`) and added explicit `GRANT` statements in `supabase_schema.sql` for `service_role` and `authenticated` (`42501`).
 
 
