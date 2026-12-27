@@ -1,99 +1,160 @@
-# CampusPing
+<div align="center">
 
-**A notice assistant for colleges that turns noisy circular PDFs and messages into a personalised, explainable feed with deadline reminders.**
+<img src="./assets/banner.svg" width="100%" alt="CampusPing: the right notice, for the right student, on time" />
 
-Circulars arrive in one WhatsApp group and get missed. **CampusPing** extracts dates, actions, and target audiences from public circulars using the Gemini API, lets approved staff confirm every draft with an evidence line from the original text, stores everything in Supabase (Postgres + Row Level Security), and delivers personalised feeds + Telegram reminders—showing each student *what* applies to them, *by when*, and **why**.
+<br/>
 
----
+![Python](https://img.shields.io/badge/Python-3.11-6F8763?style=flat-square&logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-app-6F8763?style=flat-square&logo=streamlit&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-6F8763?style=flat-square&logo=fastapi&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Postgres_+_RLS-6F8763?style=flat-square&logo=supabase&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-structured_output-6F8763?style=flat-square&logo=googlegemini&logoColor=white)
+![Status](https://img.shields.io/badge/Status-pre--pilot-B7C4A8?style=flat-square)
 
-## Key Features (Steps 0–7 Complete)
-- **Explainable matching (`matching.py`):** Every notice card shows *why* you received it plus the exact evidence sentence from the circular.
-- **Zero silent misses:** If the target audience is uncertain or empty, CampusPing shows the notice to everyone and flags it for staff review.
-- **Privacy-first AI (`pii_guard.py` + `extractor.py`):** Scans locally for phone numbers and roll/PRN numbers before anything is sent to Gemini, requires staff confirmation that no student names are present, and validates structured JSON (`pydantic`).
-- **Local PDF parsing (`pdf_reader.py`):** Extracts text from PDFs locally with `pdfplumber` and warns staff on scanned/image-only PDFs.
-- **Supabase Auth & RLS (`db.py` + `supabase_schema.sql`):** Persistent Postgres database with Row Level Security (`students`, `staff`, `notices`, `student_notice`). Only approved staff can publish; students can mark notices **Done** or delete their profile data.
-- **FastAPI Backend (`api.py`):** Reusable REST endpoints (`/health`, `/extract`, `/feed`, `/notices/{id}/done`) with Bearer JWT auth and auto-generated `/docs`.
-- **Telegram Reminders (`reminders.py` + `.github/workflows/daily_reminders.yml`):** One-time `/start <code>` account linking and a daily `Asia/Kolkata` GitHub Actions job sending reminders **4, 3, 1, and 0 days** before each deadline (skipping `done` notices and preventing duplicates).
-- **Evaluation Harness (`evaluate.py`):** Scores date accuracy, audience accuracy, and `wrongly_hidden` on labelled dev/test datasets (`data/`).
+[Why](#-why-this-exists) · [How it works](#-how-it-works) · [Features](#-what-it-does) · [Run it](#-run-it-locally) · [Roadmap](#-roadmap) · [Learning log](./LEARNING_LOG.md)
 
----
+</div>
 
-## Architecture
-```text
-PDF / Text Circular
-   │
-   ▼  (pdf_reader.py — local pdfplumber + scanned PDF check)
-Raw Circular Text
-   │
-   ▼  (pii_guard.py — local phone/roll scan + staff confirmation)
-Gemini API Structured Extraction  (extractor.py + Pydantic)
-   │
-   ▼
-Staff Confirmation Screen  (app.py — Streamlit)
-   │
-   ▼  (db.py — Supabase Postgres + Row Level Security)
-Saved Notices ──► FastAPI (api.py) / Streamlit Feed (matching.py)
-   │
-   ▼  (reminders.py + GitHub Actions daily 8:30 AM IST)
-Telegram Reminders (4, 3, 1, 0 days before, until marked Done)
+## 📌 Why this exists
+
+An exam form closes on Friday. The circular about it is a PDF, sent to a group chat, buried under 200 messages.
+
+**CampusPing** turns that circular into a card that says **what** to do, **by when**, and **why you are seeing it**, then reminds you on Telegram before the date.
+
+> **An illustrative card**
+>
+> ### Exam form submission `Exam`
+> *Why you received this: Matched: Year 3, Branch AI&DS*
+> **Action:** Submit the exam form
+> **deadline:** 2027-01-15
+> 💬 *Evidence: "Third year AI&DS students must submit the exam form by 15 January 2027."*
+
+## 🔁 How it works
+
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#E6EBDD','primaryBorderColor':'#6F8763','primaryTextColor':'#34432F','lineColor':'#9CAF88'}}}%%
+flowchart TD
+    A[📄 PDF or pasted circular] --> B[🔒 Local PII scan and staff confirmation]
+    B --> C[✨ Gemini drafts structured fields]
+    C --> D[👩‍🏫 Staff review, edit and publish]
+    D --> E[(🗄️ Supabase with Row Level Security)]
+    E --> F[🎯 Rule-based matching]
+    F --> G[📱 Personal feed]
+    F --> H[⏰ Telegram reminders]
 ```
 
----
+**The AI only drafts.** A person publishes every notice, and plain Python rules (not a model) decide who sees it.
 
-## Project Structure
+## ✨ What it does
+
+| For students | For approved staff |
+|:--|:--|
+| A feed filtered by year, branch, division and groups | Upload a PDF or paste a circular |
+| A reason and an evidence line on each card | Get an AI draft, then correct it |
+| Mark notices **Done** to stop reminders | A warning when the AI is unsure of the audience |
+| Telegram reminders **4, 3, 1 and 0 days** before a date | A warning for scanned PDFs |
+| Delete your profile data at any time | A warning for phone or roll/PRN numbers |
+
+## 🛡️ Design choices
+
+- **Unsure means show it.** If the audience is marked uncertain, everyone sees the notice.
+- **Explainable by construction.** Matching is deterministic, so the reason on the card is the rule that fired.
+- **Access rules live in the database.** Row Level Security limits students to their own data and publishing to approved staff.
+- **Wrongly hidden is its own metric.** Missing a notice is worse than seeing an extra one.
+- **No duplicate pings.** Sent reminders are recorded, so re-running the daily job skips them.
+
+## 📏 Honest status
+
+| Check | State |
+|:--|:--|
+| Automated tests | 28 passing |
+| Evaluation harness | Built: date accuracy, audience match, wrongly hidden |
+| Labelled data | 3 development notices; held-out test set still empty |
+| Accuracy numbers | Not published yet |
+| Deployment | Not deployed yet |
+
+**Known limits**
+
+- Scanned PDFs need manual entry (no OCR yet).
+- The PII scan is pattern-based. It does not detect names and can miss spaced phone numbers, so staff must check.
+- In the Streamlit app a PII hit is a warning; the `/extract` API rejects the request.
+- `/extract` has no login check yet, so the API should not be exposed publicly.
+- Branch and division matching is exact, including capital letters.
+
+## 🚀 Run it locally
+
+You need Python 3.11, a Gemini API key, a Supabase project and a Telegram bot token.
+
+```powershell
+git clone https://github.com/chinmayeechoudhari/CampusPing.git
+cd CampusPing
+python -m venv .venv
+.\.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env            # macOS/Linux: cp .env.example .env
+```
+
+1. Fill in `.env`. Never commit it.
+2. Run `supabase_schema.sql` in the Supabase SQL Editor.
+3. To make someone staff, add their user id to the `staff` table with `approved = true`.
+4. Start it:
+
+```powershell
+streamlit run app.py              # web app
+uvicorn api:app --reload          # API, docs at /docs
+python reminders.py               # send today's reminders
+python -m pytest -v               # tests
+python evaluate.py                # live evaluation (calls Gemini)
+```
+
+For daily reminders at 8:30 AM IST, add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `TELEGRAM_BOT_TOKEN` as GitHub Actions secrets.
+
+<details>
+<summary><b>🔌 API endpoints</b></summary>
+<br/>
+
+| Method | Path | Login | Purpose |
+|:--|:--|:--:|:--|
+| GET | `/health` | No | Health check |
+| POST | `/extract` | No | PII check and Gemini extraction |
+| GET | `/feed` | Yes | Personal feed with match reasons |
+| POST | `/notices/{id}/done` | Yes | Mark done or not done |
+
+</details>
+
+<details>
+<summary><b>🗂️ Project map</b></summary>
+<br/>
+
 | File | Purpose |
-| :--- | :--- |
-| `app.py` | Streamlit UI: Supabase login, profile + Telegram linking, personalised feed, PDF/AI posting |
-| `api.py` | FastAPI backend (`/health`, `/extract`, `/feed`, `/notices/{id}/done`) |
-| `matching.py` | Deterministic rule-based audience matching + match reason generator |
-| `extractor.py` | Gemini API structured extraction (`NoticeExtraction` Pydantic schema) |
-| `pii_guard.py` | Local regex check for phone numbers and roll/PRN numbers |
-| `pdf_reader.py` | Local PDF text extraction (`pdfplumber`) + scanned PDF warning |
-| `db.py` | Supabase Auth & Postgres CRUD helpers |
-| `reminders.py` | `Asia/Kolkata` reminder engine + Telegram Bot API integration |
-| `evaluate.py` | Evaluation harness scoring date accuracy, audience match, and `wrongly_hidden` |
-| `supabase_schema.sql` | Postgres tables, Row Level Security (RLS) policies, and role grants |
-| `.github/workflows/` | `daily_reminders.yml` scheduled GitHub Actions workflow |
-| `tests/` | `pytest` unit & API test suite (`28` tests passing) |
+|:--|:--|
+| `app.py` | Streamlit app: login, feed, profile, staff posting |
+| `api.py` | FastAPI backend |
+| `matching.py` | Audience rules and match reasons |
+| `extractor.py` | Gemini extraction and Pydantic schema |
+| `pii_guard.py` | Phone and roll/PRN scan |
+| `pdf_reader.py` | Local PDF text extraction |
+| `db.py` | Supabase auth and data helpers |
+| `reminders.py` | Reminder engine and Telegram |
+| `evaluate.py` | Evaluation harness |
+| `supabase_schema.sql` | Tables, RLS policies and grants |
+| `tests/` | pytest suite |
+
+</details>
+
+## 🗺️ Roadmap
+
+- [x] Matching app and unit tests
+- [x] Gemini extraction, PII guard and staff review
+- [x] PDF reading and evaluation harness
+- [x] Supabase database, login and Row Level Security
+- [x] FastAPI backend
+- [x] Telegram linking and daily reminders
+- [ ] Deploy, run the final evaluation and publish metrics
+- [ ] Custom classifier, ask-the-notices RAG (`pgvector`), Docker and CI
 
 ---
 
-## Quick Start (Local)
-1. **Clone & create virtual environment**
-   ```powershell
-   git clone https://github.com/chinmayeechoudhari/CampusPing.git
-   cd CampusPing
-   python -m venv .venv
-   .\.venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
-2. **Configure environment variables**
-   ```powershell
-   copy .env.example .env
-   ```
-   Fill in `GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SECRET_KEY`, and `TELEGRAM_BOT_TOKEN` in `.env` (never commit `.env`).
-3. **Set up Supabase**
-   Run `supabase_schema.sql` in your Supabase SQL Editor.
-4. **Run tests**
-   ```powershell
-   python -m pytest -v
-   ```
-5. **Launch Streamlit or FastAPI**
-   ```powershell
-   streamlit run app.py
-   # or
-   uvicorn api:app --reload
-   ```
-
----
-
-## Roadmap Progress
-- [x] **Step 0–1:** Project setup, local Streamlit app, deterministic matching, and unit tests
-- [x] **Step 2:** Gemini API structured extraction, Pydantic validation, PII guard, and staff confirmation
-- [x] **Step 3:** Local PDF text extraction (`pdfplumber`) and scanned-PDF detection
-- [x] **Step 4:** Evaluation harness (`evaluate.py`) with dev/test split
-- [x] **Step 5:** Supabase database, authentication, and Row Level Security (RLS)
-- [x] **Step 6:** FastAPI backend
-- [x] **Step 7:** Telegram bot linking & daily `Asia/Kolkata` reminder job
-- [ ] **Step 8:** Deploy to Streamlit Community Cloud, run final test-set evaluation, and publish metrics
-- [ ] **Steps 9–11:** Custom ML classifier, Ask-the-notices RAG (`pgvector`), Docker & CI
+<div align="center">
+<sub>Built by <a href="https://github.com/chinmayeechoudhari">Chinmayee Choudhari</a> 🌱</sub>
+</div>
