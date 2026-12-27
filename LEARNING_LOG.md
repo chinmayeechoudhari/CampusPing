@@ -70,4 +70,13 @@
   - Enforced access control in Postgres via RLS (`auth.uid() = id` for students; `staff.approved = true` for publishing) rather than trusting client-side checks alone.
 - **Errors Fixed:** Implemented `is_approved_staff()` in `db.py`; all 20 `pytest` unit tests pass and Supabase client connects using `.env`.
 
+## Step 6: FastAPI Backend (2026-12-26)
+- **Built:**
+  - Added `fastapi` to `requirements.txt` and installed in `.venv`.
+  - Created `api.py` with `/health`, `/extract` (PII-guarded), `/feed`, and `/notices/{notice_id}/done`.
+  - Created `tests/test_api.py` using FastAPI `TestClient` with mocked Gemini/Supabase calls.
+- **Decisions:**
+  - Reused `matching.py`, `pii_guard.py`, `extractor.py`, and `db.py` directly inside FastAPI instead of duplicating logic.
+- **Errors Fixed:** Implemented `extract_bearer_token()` in `api.py`; all 25 `pytest` unit tests pass.
+
 
