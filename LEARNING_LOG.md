@@ -108,4 +108,10 @@
   - Unified `.env` and `st.secrets` behind `config.py` so the same codebase runs locally and on Streamlit Cloud with zero code changes.
 - **Errors Fixed:** None.
 
+## Frontend UI Overhaul (2026-12-27)
+- **Built:**
+  - Added `ui.py` and `assets/theme.css` (animated desk backdrop, academic cards, urgency sorting & summary strip, HTML-escaped notice cards, confetti on completion).
+  - Updated `app.py`, `assets/banner.svg`, `requirements.txt` (`streamlit>=1.69`), and added `tests/test_ui.py` (5 UI unit tests).
+- **Verified:** All 37 `pytest` tests pass.
+
 
